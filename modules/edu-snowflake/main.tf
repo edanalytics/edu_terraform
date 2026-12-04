@@ -8,7 +8,7 @@ resource snowflake_database edu_raw_databases {
   provider = snowflake.sysadmin
   name     = upper("${each.value.prefix}raw")
   comment  = "Raw data (${each.value.name} environment)"
-  data_retention_time_in_days = 1
+  data_retention_time_in_days = 14
 }
 
 resource snowflake_database edu_analytics_databases {
@@ -334,7 +334,7 @@ resource "snowflake_grant_account_role" "db_analytics_r_to_district_analyst" {
   depends_on       = [ snowflake_account_role.district_analyst_role, snowflake_account_role.analytics_r_roles ]
 }
 # grant usage, monitor on warehouse district_analyst to role district_analyst;
-resource "snowflake_grant_privileges_to_account_role" "wh_usage_to_security_manager" {
+resource "snowflake_grant_privileges_to_account_role" "wh_usage_to_district_analyst" {
   for_each = { for env in var.environments : env.name => env }
   provider          = snowflake.securityadmin
   privileges        = ["USAGE", "MONITOR"]
@@ -660,7 +660,7 @@ resource "snowflake_grant_account_role" "db_analytics_rw_to_transformer" {
   for_each = { for env in var.environments : env.name => env }
   role_name        = upper("db_${each.value.prefix}analytics_rw")
   parent_role_name = upper("transformer${each.value.suffix}")
-  depends_on       = [ snowflake_account_role.raw_rw_roles, snowflake_account_role.transformer_roles ]
+  depends_on       = [ snowflake_account_role.analytics_rw_roles, snowflake_account_role.transformer_roles ]
 }
 # -- note: transformer_dev can read from prod raw data, but can't write to prod analytics
 resource "snowflake_grant_account_role" "db_raw_r_to_transformer_dev" {
