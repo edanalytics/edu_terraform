@@ -350,7 +350,7 @@ resource databricks_group_member db_raw_r_to_transformer_dev {
 resource databricks_group_member db_analytics_r_to_district_analyst {
   provider = databricks.account
   group_id   = databricks_group.analytics_r_roles["prod"].id
-  member_id  = databricks_group.district_analyst_role.id
+  member_id  = databricks_group.district_analyst_role["prod"].id
   depends_on = [ databricks_group.analytics_r_roles, databricks_group.district_analyst_role ]
 }
 
@@ -412,9 +412,10 @@ resource databricks_mws_permission_assignment transformer_group_workspace_access
 }
 
 resource databricks_mws_permission_assignment district_analyst_workspace_access {
+  for_each     = { for group in databricks_group.district_analyst_role : group.display_name => group }
   provider     = databricks.account
   workspace_id = var.workspace_id
-  principal_id = databricks_group.district_analyst_role.id
+  principal_id = each.value.id
   permissions  = ["USER"]
   depends_on   = [ databricks_group.district_analyst_role ]
 }
@@ -433,9 +434,14 @@ resource databricks_mws_permission_assignment sysadmin_workspace_access {
 resource databricks_permissions wh_usage_to_district_analyst { #
   provider = databricks.workspace
   sql_endpoint_id = databricks_sql_endpoint.edu_district_ad_hoc_warehouse.id
-  access_control {
-    group_name       = "district_analyst"
-    permission_level = "CAN_USE"
+  # One permissions resource owns the warehouse's whole ACL, so grant every env's
+  # district_analyst group here rather than in a per-env resource.
+  dynamic "access_control" {
+    for_each = databricks_group.district_analyst_role
+    content {
+      group_name       = access_control.value.display_name
+      permission_level = "CAN_USE"
+    }
   }
   depends_on = [ databricks_sql_endpoint.edu_district_ad_hoc_warehouse, databricks_group.district_analyst_role ]
 }
