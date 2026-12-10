@@ -149,36 +149,75 @@ resource databricks_sql_table edu_meta_change_version_tables {
 
 # -----------------------------------------------------------------------------
 # Warehouses
-resource databricks_sql_endpoint edu_loading_warehouses { #
-  for_each = { for env in var.environments : env.name => env }
-  provider = databricks.workspace
-  name             = "loading_${each.value.name}"
-  cluster_size     = "Small"
-  min_num_clusters = 1
-  max_num_clusters = 1
-  auto_stop_mins   = 10
-  enable_serverless_compute = true
+#
+# Tunable settings are resolved in three layers (later wins):
+#   1. null for every tunable attribute (= not set, so the Databricks default applies)
+#   2. template defaults below (`warehouse_defaults`)
+#   3. per-deployment `var.warehouse_overrides`, ignoring null fields
+# Keys are warehouse names: "loading_<env>", "transforming_<env>", "district_ad_hoc".
+locals {
+  warehouse_tunables = [ "cluster_size", "min_num_clusters", "max_num_clusters", "auto_stop_mins" ]
+  warehouse_defaults = merge(
+    { for env in var.environments : "loading_${env.name}" => {
+        cluster_size = "Small", min_num_clusters = 1, max_num_clusters = 1, auto_stop_mins = 10
+    }},
+    { for env in var.environments : "transforming_${env.name}" => {
+        cluster_size = "Small", min_num_clusters = 1, max_num_clusters = 1, auto_stop_mins = 10
+    }},
+    {
+      district_ad_hoc = {
+        cluster_size = "X-Small", min_num_clusters = 1, max_num_clusters = 1, auto_stop_mins = 10
+      }
+    },
+  )
+  warehouses = { for name, defaults in local.warehouse_defaults : name => merge(
+    { for attr in local.warehouse_tunables : attr => null },
+    defaults,
+    { for attr, value in try(var.warehouse_overrides[name], {}) : attr => value if value != null },
+  )}
 }
 
-resource databricks_sql_endpoint edu_transforming_warehouses { #
+resource databricks_sql_endpoint edu_loading_warehouses {
   for_each = { for env in var.environments : env.name => env }
   provider = databricks.workspace
-  name             = "transforming_${each.value.name}"
-  cluster_size     = "Small"
-  min_num_clusters = 1
-  max_num_clusters = 1
-  auto_stop_mins   = 10
+  name                      = "loading_${each.value.name}"
   enable_serverless_compute = true
+
+  cluster_size     = local.warehouses["loading_${each.key}"].cluster_size
+  min_num_clusters = local.warehouses["loading_${each.key}"].min_num_clusters
+  max_num_clusters = local.warehouses["loading_${each.key}"].max_num_clusters
+  auto_stop_mins   = local.warehouses["loading_${each.key}"].auto_stop_mins
 }
 
-resource databricks_sql_endpoint edu_district_ad_hoc_warehouse { #
+resource databricks_sql_endpoint edu_transforming_warehouses {
+  for_each = { for env in var.environments : env.name => env }
   provider = databricks.workspace
-  name             = "district_ad_hoc"
-  cluster_size     = "X-Small"
-  min_num_clusters = 1
-  max_num_clusters = 1
-  auto_stop_mins   = 10
+  name                      = "transforming_${each.value.name}"
   enable_serverless_compute = true
+
+  cluster_size     = local.warehouses["transforming_${each.key}"].cluster_size
+  min_num_clusters = local.warehouses["transforming_${each.key}"].min_num_clusters
+  max_num_clusters = local.warehouses["transforming_${each.key}"].max_num_clusters
+  auto_stop_mins   = local.warehouses["transforming_${each.key}"].auto_stop_mins
+}
+
+resource databricks_sql_endpoint edu_district_ad_hoc_warehouse {
+  provider = databricks.workspace
+  name                      = "district_ad_hoc"
+  enable_serverless_compute = true
+
+  cluster_size     = local.warehouses["district_ad_hoc"].cluster_size
+  min_num_clusters = local.warehouses["district_ad_hoc"].min_num_clusters
+  max_num_clusters = local.warehouses["district_ad_hoc"].max_num_clusters
+  auto_stop_mins   = local.warehouses["district_ad_hoc"].auto_stop_mins
+
+  lifecycle {
+    # Catch typos in override keys (they would otherwise be silently ignored).
+    precondition {
+      condition     = length(setsubtract(keys(var.warehouse_overrides), keys(local.warehouse_defaults))) == 0
+      error_message = "warehouse_overrides has unknown key(s): ${join(", ", setsubtract(keys(var.warehouse_overrides), keys(local.warehouse_defaults)))}. Valid keys: ${join(", ", keys(local.warehouse_defaults))}."
+    }
+  }
 }
 
 

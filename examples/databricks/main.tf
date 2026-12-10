@@ -6,4 +6,5 @@ module edu_databricks {
   environments = var.environments
   workspace_id = var.workspace_id
   storage_location = var.storage_location
+  warehouse_overrides = var.warehouse_overrides
 }

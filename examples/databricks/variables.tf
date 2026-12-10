@@ -26,3 +26,8 @@ variable environments {
         }
     ]
 }
+# Per-deployment SQL warehouse settings; see `warehouse_overrides` in modules/edu-databricks/variables.tf
+variable warehouse_overrides {
+    type    = any
+    default = {}
+}

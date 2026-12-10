@@ -20,3 +20,13 @@ storage_location = "metastore_storage_location"
 #         suffix = "_test"
 #     }
 # ]
+
+# Optional: customize SQL warehouses for this deployment. Omitted settings keep the template defaults.
+# Keys: "loading_prod", "loading_dev", "transforming_prod", "transforming_dev", "district_ad_hoc"
+# warehouse_overrides = {
+#   transforming_prod = {
+#     cluster_size     = "Medium"   # case-sensitive
+#     max_num_clusters = 3
+#     auto_stop_mins   = 5
+#   }
+# }

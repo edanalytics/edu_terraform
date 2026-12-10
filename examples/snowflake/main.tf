@@ -5,7 +5,8 @@ module edu_snowflake {
   source = "git::github.com/edanalyics/edu_terraform.git//modules/edu-snowflake?ref=main"
   # ^ pinning to `main` isn't ideal; once we have stable releases, this should be changed, e.g. `v1.0.0`
   
-  snowflake_profile = var.snowflake_profile
+  snowflake_profile   = var.snowflake_profile
+  warehouse_overrides = var.warehouse_overrides
 
   # (optional) default environments are prod and dev; uncomment this if you also want test.
   #environments = [

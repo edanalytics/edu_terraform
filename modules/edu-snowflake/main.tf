@@ -176,37 +176,97 @@ resource snowflake_table edu_meta_change_version_tables {
 
 # -----------------------------------------------------------------------------
 # Warehouses
+#
+# Tunable settings are resolved in three layers (later wins):
+#   1. null for every tunable attribute (= not set, so Snowflake's default applies)
+#   2. template defaults below (`warehouse_defaults`)
+#   3. per-deployment `var.warehouse_overrides`, ignoring null fields
+# Keys are warehouse names in lowercase: "loading_<env>", "transforming_<env>", "district_ad_hoc".
+locals {
+  warehouse_tunables = [
+    "warehouse_size", "auto_suspend", "min_cluster_count", "max_cluster_count",
+    "scaling_policy", "generation", "enable_query_acceleration",
+  ]
+  warehouse_defaults = merge(
+    { for env in var.environments : "loading_${env.name}" => {
+        warehouse_size = env.name == "test" ? "xsmall" : "small"
+        auto_suspend   = 60
+    }},
+    { for env in var.environments : "transforming_${env.name}" => {
+        warehouse_size = "medium"
+        auto_suspend   = 60
+    }},
+    {
+      district_ad_hoc = {
+        warehouse_size = "small"
+        auto_suspend   = 60
+      }
+    },
+  )
+  warehouses = { for name, defaults in local.warehouse_defaults : name => merge(
+    { for attr in local.warehouse_tunables : attr => null },
+    defaults,
+    { for attr, value in try(var.warehouse_overrides[name], {}) : attr => value if value != null },
+  )}
+}
+
 resource snowflake_warehouse edu_loading_warehouses {
   for_each = { for env in var.environments : env.name => env }
   provider = snowflake.sysadmin
   name                = upper("loading_${each.value.name}")
   comment             = "Loading raw data (${each.value.name} environment)"
-  warehouse_size      = "${each.value.name}" == "test" ? "xsmall" : "small"
-  auto_suspend        = 60
   auto_resume         = true
   initially_suspended = true
   statement_timeout_in_seconds = 14400 # 4 hours... is this a good default? should it be configurable?
+
+  warehouse_size            = local.warehouses["loading_${each.key}"].warehouse_size
+  auto_suspend              = local.warehouses["loading_${each.key}"].auto_suspend
+  min_cluster_count         = local.warehouses["loading_${each.key}"].min_cluster_count
+  max_cluster_count         = local.warehouses["loading_${each.key}"].max_cluster_count
+  scaling_policy            = local.warehouses["loading_${each.key}"].scaling_policy
+  generation                = local.warehouses["loading_${each.key}"].generation
+  enable_query_acceleration = local.warehouses["loading_${each.key}"].enable_query_acceleration
 }
 resource snowflake_warehouse edu_transforming_warehouses {
   for_each = { for env in var.environments : env.name => env }
   provider = snowflake.sysadmin
   name                = upper("transforming_${each.value.name}")
   comment             = "Transforming raw data (${each.value.name} environment)"
-  warehouse_size      = "medium"
-  auto_suspend        = 60
   auto_resume         = true
   initially_suspended = true
   statement_timeout_in_seconds = 14400 # 4 hours... is this a good default? should it be configurable?
+
+  warehouse_size            = local.warehouses["transforming_${each.key}"].warehouse_size
+  auto_suspend              = local.warehouses["transforming_${each.key}"].auto_suspend
+  min_cluster_count         = local.warehouses["transforming_${each.key}"].min_cluster_count
+  max_cluster_count         = local.warehouses["transforming_${each.key}"].max_cluster_count
+  scaling_policy            = local.warehouses["transforming_${each.key}"].scaling_policy
+  generation                = local.warehouses["transforming_${each.key}"].generation
+  enable_query_acceleration = local.warehouses["transforming_${each.key}"].enable_query_acceleration
 }
 resource snowflake_warehouse edu_district_ad_hoc_warehouse {
   provider = snowflake.sysadmin
   name                = upper("district_ad_hoc")
   comment             = "District Analyst Queries"
-  warehouse_size      = "small"
-  auto_suspend        = 60
   auto_resume         = true
   initially_suspended = true
   statement_timeout_in_seconds = 14400 # 4 hours... is this a good default? should it be configurable?
+
+  warehouse_size            = local.warehouses["district_ad_hoc"].warehouse_size
+  auto_suspend              = local.warehouses["district_ad_hoc"].auto_suspend
+  min_cluster_count         = local.warehouses["district_ad_hoc"].min_cluster_count
+  max_cluster_count         = local.warehouses["district_ad_hoc"].max_cluster_count
+  scaling_policy            = local.warehouses["district_ad_hoc"].scaling_policy
+  generation                = local.warehouses["district_ad_hoc"].generation
+  enable_query_acceleration = local.warehouses["district_ad_hoc"].enable_query_acceleration
+
+  lifecycle {
+    # Catch typos in override keys (they would otherwise be silently ignored).
+    precondition {
+      condition     = length(setsubtract(keys(var.warehouse_overrides), keys(local.warehouse_defaults))) == 0
+      error_message = "edu-snowflake: warehouse_overrides has unknown key(s): ${join(", ", setsubtract(keys(var.warehouse_overrides), keys(local.warehouse_defaults)))}. Valid keys: ${join(", ", keys(local.warehouse_defaults))}."
+    }
+  }
 }
 
 
