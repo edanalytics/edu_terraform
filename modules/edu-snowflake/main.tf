@@ -217,6 +217,7 @@ resource snowflake_warehouse edu_loading_warehouses {
   comment             = "Loading raw data (${each.value.name} environment)"
   auto_resume         = true
   initially_suspended = true
+  warehouse_type      = "STANDARD"
   statement_timeout_in_seconds = 14400 # 4 hours... is this a good default? should it be configurable?
 
   warehouse_size            = local.warehouses["loading_${each.key}"].warehouse_size
@@ -234,6 +235,7 @@ resource snowflake_warehouse edu_transforming_warehouses {
   comment             = "Transforming raw data (${each.value.name} environment)"
   auto_resume         = true
   initially_suspended = true
+  warehouse_type      = "STANDARD"
   statement_timeout_in_seconds = 14400 # 4 hours... is this a good default? should it be configurable?
 
   warehouse_size            = local.warehouses["transforming_${each.key}"].warehouse_size
@@ -250,6 +252,7 @@ resource snowflake_warehouse edu_district_ad_hoc_warehouse {
   comment             = "District Analyst Queries"
   auto_resume         = true
   initially_suspended = true
+  warehouse_type      = "STANDARD"
   statement_timeout_in_seconds = 14400 # 4 hours... is this a good default? should it be configurable?
 
   warehouse_size            = local.warehouses["district_ad_hoc"].warehouse_size
